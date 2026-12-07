@@ -1,0 +1,593 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ตัวช่วยนับท่าออกกำลังกาย</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      max-width: 720px;
+      margin: 24px auto;
+      padding: 0 16px;
+      color: #172033;
+      background: #f4f6fa;
+    }
+    h1 { font-size: 1.55rem; }
+    .box {
+      background: white;
+      padding: 18px;
+      margin: 14px 0;
+      border-radius: 14px;
+      box-shadow: 0 3px 14px #0001;
+    }
+    label {
+      display: block;
+      font-weight: 700;
+      margin: 12px 0 6px;
+    }
+    select, input, button {
+      font: inherit;
+      padding: 11px;
+      border-radius: 9px;
+      border: 1px solid #ccd3df;
+    }
+    select, input { width: 100%; box-sizing: border-box; }
+    button { cursor: pointer; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    .primary { background: #1959d1; color: white; border: 0; }
+    .secondary { background: #e8edf6; }
+    .buttons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+    video {
+      display: block;
+      width: 100%;
+      border-radius: 12px;
+      background: #111;
+      transform: scaleX(-1);
+    }
+    .count {
+      font-size: 4rem;
+      font-weight: 800;
+      text-align: center;
+      line-height: 1.15;
+    }
+    .center { text-align: center; }
+    .muted { color: #596579; line-height: 1.5; }
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .stat {
+      background: #f4f6fa;
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .stat strong { display: block; font-size: 1.2rem; }
+    .demo {
+      margin-top: 14px;
+      padding: 14px;
+      border-radius: 12px;
+      background: #eef4ff;
+    }
+    .demo h2 { font-size: 1.1rem; margin: 0 0 10px; }
+    .demo-flow {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr auto 1fr;
+      align-items: center;
+      gap: 8px;
+    }
+    .demo-step {
+      padding: 10px;
+      text-align: center;
+      border-radius: 9px;
+      background: white;
+      font-weight: 600;
+    }
+    @media (max-width: 520px) {
+      .demo-flow { grid-template-columns: 1fr; }
+      .arrow { transform: rotate(90deg); text-align: center; }
+    }
+  </style>
+</head>
+<body>
+  <h1>ตัวช่วยนับท่าออกกำลังกาย</h1>
+
+  <section class="box">
+    <label for="group">เลือกหมวด</label>
+    <select id="group"></select>
+
+    <label for="exercise">เลือกท่า</label>
+    <select id="exercise"></select>
+    <p id="target" class="muted"></p>
+
+    <div class="demo">
+      <h2 id="demoTitle">ตัวอย่างท่า</h2>
+      <div class="demo-flow">
+        <div class="demo-step" id="demoStart"></div>
+        <span class="arrow" aria-hidden="true">→</span>
+        <div class="demo-step" id="demoMove"></div>
+        <span class="arrow" aria-hidden="true">→</span>
+        <div class="demo-step" id="demoReturn"></div>
+      </div>
+      <p id="demoTip" class="muted"></p>
+    </div>
+
+    <label for="weight">น้ำหนักตัว (กก.)</label>
+    <input id="weight" type="number" min="1" max="300" step="0.1" value="70">
+
+    <div class="stats">
+      <div class="stat">เวลา<strong id="timer">00:00:00</strong></div>
+      <div class="stat">แคลอรีโดยประมาณ<strong id="calories">0 kcal</strong></div>
+    </div>
+
+    <div class="buttons">
+      <button id="timerStart" class="primary">เริ่มจับเวลา</button>
+      <button id="timerPause" class="secondary" disabled>หยุดชั่วคราว</button>
+      <button id="timerReset" class="secondary">รีเซ็ตเวลา</button>
+    </div>
+
+    <div class="buttons">
+      <button id="cameraStart" class="primary">เปิดกล้อง</button>
+      <button id="cameraStop" class="secondary" disabled>ปิดกล้อง</button>
+      <button id="minus" class="secondary">− 1 ครั้ง</button>
+      <button id="plus" class="secondary">+ 1 ครั้ง</button>
+      <button id="countReset" class="secondary">รีเซ็ตจำนวน</button>
+    </div>
+  </section>
+
+  <section class="box">
+    <video id="video" playsinline muted></video>
+  </section>
+
+  <section class="box center">
+    <div id="count" class="count">0</div>
+    <div>ครั้ง</div>
+    <p id="status" class="muted">เลือกหมวดและท่าที่ต้องการ</p>
+    <p id="angle" class="muted"></p>
+  </section>
+
+  <section class="box muted">
+    แคลอรีเป็นค่าประมาณ อาจคลาดเคลื่อนตามความหนัก ช่วงพัก และสภาพร่างกาย
+    การนับผ่านกล้องก็อาจคลาดเคลื่อนในบางท่า ควรหยุดหากรู้สึกเจ็บหรือไม่สบาย
+  </section>
+
+<script type="module">
+  import { FilesetResolver, PoseLandmarker }
+    from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+  const groups = [
+    {
+      name: "จันทร์ — อก + ไหล่",
+      exercises: [
+        {
+          name: "ดันพื้นยกเท้าสูง", target: "4 เซ็ต × 8–15 ครั้ง",
+          mode: "elbow", met: 3.5,
+          demo: ["มือวางมั่นคง เท้าอยู่บนที่รองที่ไม่ลื่น", "งอศอก ลดอกลงอย่างควบคุม", "ดันตัวกลับ ลำตัวอยู่แนวเดียวกัน", "อย่าแอ่นเอวหรือฝืนช่วงที่เจ็บ"]
+        },
+        {
+          name: "ดันพื้นแขนชิด", target: "3 เซ็ต × 10–15 ครั้ง",
+          mode: "elbow", met: 3.5,
+          demo: ["ตั้งท่าดันพื้น วางมือแคบกว่าหัวไหล่", "งอศอกชิดลำตัว ลดอกลง", "ดันพื้นกลับขึ้นอย่างควบคุม", "ปรับระยะลงให้ข้อมือและไหล่สบาย"]
+        },
+        {
+          name: "สปริงดันอก", target: "3 เซ็ต × 15–20 ครั้ง — นับด้วยปุ่ม",
+          mode: null, met: 3.5,
+          demo: ["ถืออุปกรณ์ระดับอกให้มั่นคง", "บีบด้ามเข้าหากันช้า ๆ", "คลายแรงกลับโดยไม่ปล่อยกระชาก", "ทำตามวิธีใช้ของอุปกรณ์และอย่าฝืนไหล่"]
+        },
+        {
+          name: "ดิปเก้าอี้", target: "3 เซ็ต × 10–15 ครั้ง",
+          mode: "elbow", met: 3.5,
+          demo: ["ใช้เก้าอี้ที่มั่นคง วางมือและเท้าให้ปลอดภัย", "งอศอก ลดตัวลงเท่าที่สบาย", "กดมือดันตัวกลับขึ้น", "หยุดหรือเปลี่ยนท่าหากเจ็บไหล่"]
+        },
+        {
+          name: "ยกไหล่ข้าง", target: "3 เซ็ต × 15–25 ครั้ง",
+          mode: "shoulder", met: 3.5,
+          demo: ["ยืนตรง ถือดัมเบลข้างลำตัว", "ยกแขนออกด้านข้างถึงระดับที่สบาย", "ลดแขนลงช้า ๆ", "ไม่เหวี่ยงตัวหรือยกไหล่หาใบหู"]
+        }
+      ]
+    },
+    {
+      name: "อังคาร — ขา (ถนอมเข่า)",
+      exercises: [
+        {
+          name: "ฮิปทรัสต์", target: "3 เซ็ต × 15 ครั้ง",
+          mode: "hip", met: 3.5,
+          demo: ["นอนหงาย งอเข่า วางเท้าราบ", "เกร็งก้นแล้วยกสะโพกขึ้น", "ลดสะโพกลงอย่างควบคุม", "ไม่แอ่นหลังช่วงเอวมากเกินไป"]
+        },
+        {
+          name: "สควอทแตะเก้าอี้", target: "3 เซ็ต × 10–12 ครั้ง",
+          mode: "knee", met: 3.5,
+          demo: ["ยืนหน้าเก้าอี้มั่นคง วางเท้าสบาย ๆ", "ดันสะโพกไปหลัง ย่อลงแตะเก้าอี้", "ดันพื้นลุกขึ้นอย่างนุ่มนวล", "ใช้ระยะที่เข่าไม่เจ็บ"]
+        },
+        {
+          name: "สเต็ปอัพขั้นเตี้ย", target: "3 เซ็ต × 10 ครั้ง/ข้าง",
+          mode: "knee", met: 3.5,
+          demo: ["ยืนหน้าขั้นเตี้ยที่มั่นคง", "ก้าวขึ้นโดยถ่ายน้ำหนักอย่างควบคุม", "ก้าวลงช้า ๆ แล้วสลับข้าง", "เริ่มจากขั้นเตี้ย จับที่พยุงได้"]
+        },
+        {
+          name: "ดึงเหยียดเข่าด้วยยาง", target: "3 เซ็ต × 15 ครั้ง",
+          mode: "knee", met: 3.5,
+          demo: ["จัดท่าและยึดยางให้มั่นคง", "เหยียดเข่าไปข้างหน้าอย่างช้า ๆ", "งอเข่ากลับโดยควบคุมแรงต้าน", "ตรวจจุดยึดยาง และอย่าฝืนถ้าเจ็บ"]
+        },
+        {
+          name: "RDL ขาเดียวเบา ๆ", target: "3 เซ็ต × 10 ครั้ง/ข้าง",
+          mode: "rdl", met: 3.5,
+          demo: ["ยืนบนขาข้างหนึ่ง งอเข่าเล็กน้อย", "พับสะโพก เอนลำตัวพร้อมยกขาอีกข้าง", "เกร็งก้นแล้วยืนกลับตรง", "จับผนังช่วยทรงตัวได้"]
+        },
+        {
+          name: "ยกส้น", target: "3 เซ็ต × 20 ครั้ง — นับด้วยปุ่ม",
+          mode: null, met: 3.5,
+          demo: ["ยืนบนพื้นราบ จับพนักเก้าอี้ช่วยทรงตัว", "ยกส้นขึ้นโดยลงน้ำหนักที่ปลายเท้า", "ลดส้นลงช้า ๆ", "ทำช้า ๆ ไม่เด้งตัว"]
+        }
+      ]
+    },
+    {
+      name: "พุธ — คาร์ดิโอ + ท้อง",
+      exercises: [
+        {
+          name: "เดินเร็ว", target: "45 นาที",
+          mode: null, met: 4.3,
+          demo: ["ยืนตัวตรง มองไปข้างหน้า", "เดินก้าวกระฉับกระเฉง แกว่งแขนตามธรรมชาติ", "ค่อย ๆ ผ่อนความเร็วเมื่อใกล้ครบเวลา", "สวมรองเท้าที่เหมาะสม"]
+        },
+        {
+          name: "ฝึกท้อง", target: "15 นาที — นับด้วยปุ่ม",
+          mode: null, met: 3.5,
+          demo: ["เลือกท่าที่ทำได้สบายบนเสื่อ", "เกร็งหน้าท้องและหายใจต่อเนื่อง", "คืนท่าอย่างช้า ๆ ก่อนทำครั้งถัดไป", "ไม่ดึงคอ และหยุดหากปวดหลัง"]
+        }
+      ]
+    },
+    {
+      name: "พฤหัส — หลัง + ไหล่",
+      exercises: [
+        {
+          name: "โรว์ใต้โต๊ะ", target: "4 เซ็ต × 8–12 ครั้ง",
+          mode: "elbow", met: 3.5,
+          demo: ["ตรวจโต๊ะให้มั่นคงก่อนจับขอบโต๊ะ", "ดึงอกเข้าหาขอบโต๊ะโดยงอศอก", "เหยียดแขนกลับช้า ๆ", "อย่าทำถ้าโต๊ะเลื่อนหรือรับน้ำหนักไม่ไหว"]
+        },
+        {
+          name: "ไพค์ดันพื้น", target: "3 เซ็ต × 8–12 ครั้ง",
+          mode: "elbow", met: 3.5,
+          demo: ["ตั้งสะโพกสูง มือวางมั่นคง", "งอศอก ลดศีรษะลงระหว่างแขน", "ดันพื้นกลับขึ้นอย่างควบคุม", "หยุดหากเจ็บไหล่หรือข้อมือ"]
+        },
+        {
+          name: "สปริงบิดแขน", target: "3 เซ็ต × 15 ครั้ง — นับด้วยปุ่ม",
+          mode: null, met: 3.5,
+          demo: ["จับอุปกรณ์ให้แน่น ยืนหรือนั่งหลังตรง", "ออกแรงตามวิธีใช้ของอุปกรณ์", "คลายแรงกลับช้า ๆ", "อย่าบิดข้อต่อหรือฝืนแรงสปริง"]
+        },
+        {
+          name: "ยกไหล่ข้าง", target: "3 เซ็ต × 15–25 ครั้ง",
+          mode: "shoulder", met: 3.5,
+          demo: ["ยืนตรง ถือดัมเบลข้างลำตัว", "ยกแขนออกด้านข้างถึงระดับที่สบาย", "ลดแขนลงช้า ๆ", "ไม่เหวี่ยงตัวหรือยกไหล่หาใบหู"]
+        }
+      ]
+    },
+    {
+      name: "ศุกร์ — บอล",
+      exercises: [
+        {
+          name: "วอร์มอัพ / เล่นบอล", target: "วอร์มอัพ 10–15 นาที",
+          mode: null, met: 6.5,
+          demo: ["เริ่มด้วยเดินเบา ๆ และขยับข้อต่อ", "ค่อย ๆ เพิ่มความเร็วและความหนัก", "ผ่อนความหนักลงหลังเล่น", "ดื่มน้ำและเพิ่มความหนักทีละน้อย"]
+        }
+      ]
+    },
+    {
+      name: "เสาร์ — พัก",
+      exercises: [
+        {
+          name: "เดินเบาหรือยืดเหยียด", target: "ทำเบา ๆ ตามสะดวก",
+          mode: null, met: 2.0,
+          demo: ["เลือกพื้นที่ปลอดภัยและท่าที่ไม่เจ็บ", "เดินเบา ๆ หรือยืดอย่างนุ่มนวล", "คลายท่าและหายใจตามปกติ", "ไม่เด้งยืดหรือฝืนจนเจ็บ"]
+        }
+      ]
+    },
+    {
+      name: "อาทิตย์ — คาร์ดิโอ + ท้อง",
+      exercises: [
+        {
+          name: "เดินเร็ว", target: "45 นาที",
+          mode: null, met: 4.3,
+          demo: ["ยืนตัวตรง มองไปข้างหน้า", "เดินก้าวกระฉับกระเฉง แกว่งแขนตามธรรมชาติ", "ค่อย ๆ ผ่อนความเร็วเมื่อใกล้ครบเวลา", "สวมรองเท้าที่เหมาะสม"]
+        },
+        {
+          name: "ฝึกท้อง", target: "15 นาที — นับด้วยปุ่ม",
+          mode: null, met: 3.5,
+          demo: ["เลือกท่าที่ทำได้สบายบนเสื่อ", "เกร็งหน้าท้องและหายใจต่อเนื่อง", "คืนท่าอย่างช้า ๆ ก่อนทำครั้งถัดไป", "ไม่ดึงคอ และหยุดหากปวดหลัง"]
+        }
+      ]
+    }
+  ];
+
+  const modes = {
+    elbow:    { joints: ["shoulder", "elbow", "wrist"], low: 95,  high: 155, label: "ข้อศอก" },
+    knee:     { joints: ["hip", "knee", "ankle"],       low: 105, high: 160, label: "เข่า" },
+    hip:      { joints: ["shoulder", "hip", "knee"],    low: 125, high: 165, label: "สะโพก" },
+    rdl:      { joints: ["shoulder", "hip", "knee"],     low: 135, high: 165, label: "สะโพก" },
+    shoulder: { joints: ["hip", "shoulder", "wrist"],   low: 25,  high: 70,  label: "ไหล่" }
+  };
+
+  const landmarkIndex = {
+    lShoulder: 11, rShoulder: 12,
+    lElbow: 13, rElbow: 14,
+    lWrist: 15, rWrist: 16,
+    lHip: 23, rHip: 24,
+    lKnee: 25, rKnee: 26,
+    lAnkle: 27, rAnkle: 28
+  };
+
+  const groupEl = document.querySelector("#group");
+  const exerciseEl = document.querySelector("#exercise");
+  const targetEl = document.querySelector("#target");
+  const weightEl = document.querySelector("#weight");
+  const video = document.querySelector("#video");
+  const countEl = document.querySelector("#count");
+  const statusEl = document.querySelector("#status");
+  const angleEl = document.querySelector("#angle");
+  const timerEl = document.querySelector("#timer");
+  const caloriesEl = document.querySelector("#calories");
+
+  const cameraStartBtn = document.querySelector("#cameraStart");
+  const cameraStopBtn = document.querySelector("#cameraStop");
+  const timerStartBtn = document.querySelector("#timerStart");
+  const timerPauseBtn = document.querySelector("#timerPause");
+
+  let landmarker = null;
+  let stream = null;
+  let cameraRunning = false;
+  let count = 0;
+  let phase = "ready";
+  let elapsedMs = 0;
+  let timerStartedAt = null;
+  let timerInterval = null;
+
+  groupEl.innerHTML = groups.map((group, index) =>
+    `<option value="${index}">${group.name}</option>`
+  ).join("");
+
+  function selectedExercise() {
+    const group = groups[Number(groupEl.value)];
+    return group?.exercises[Number(exerciseEl.value)];
+  }
+
+  function fillExercises() {
+    const group = groups[Number(groupEl.value)];
+    exerciseEl.innerHTML = group.exercises.map((item, index) =>
+      `<option value="${index}">${item.name}</option>`
+    ).join("");
+    resetCount();
+    updateTarget();
+  }
+
+  function updateTarget() {
+    const item = selectedExercise();
+    if (!item) return;
+
+    targetEl.textContent = `เป้าหมาย: ${item.target}`;
+    statusEl.textContent = item.mode
+      ? "จัดตำแหน่งให้กล้องเห็นข้อต่อชัด แล้วเริ่มทำท่า"
+      : "ท่านี้ให้นับด้วยปุ่ม +/− ได้";
+
+    document.querySelector("#demoTitle").textContent = `ตัวอย่าง: ${item.name}`;
+    document.querySelector("#demoStart").textContent = item.demo[0];
+    document.querySelector("#demoMove").textContent = item.demo[1];
+    document.querySelector("#demoReturn").textContent = item.demo[2];
+    document.querySelector("#demoTip").textContent = `ข้อควรจำ: ${item.demo[3]}`;
+
+    updateStats();
+  }
+
+  function resetCount() {
+    count = 0;
+    phase = "ready";
+    countEl.textContent = "0";
+    angleEl.textContent = "";
+  }
+
+  function getElapsedMs() {
+    return elapsedMs + (timerStartedAt ? Date.now() - timerStartedAt : 0);
+  }
+
+  function formatTime(totalSeconds) {
+    const hours = String(Math.floor(totalSeconds / 3600)).padStart(2, "0");
+    const minutes = String(Math.floor((totalSeconds % 3600) / 60)).padStart(2, "0");
+    const seconds = String(totalSeconds % 60).padStart(2, "0");
+    return `${hours}:${minutes}:${seconds}`;
+  }
+
+  function updateStats() {
+    const seconds = Math.floor(getElapsedMs() / 1000);
+    timerEl.textContent = formatTime(seconds);
+
+    const weight = Math.max(1, Number(weightEl.value) || 70);
+    const met = selectedExercise()?.met ?? 3.5;
+    const kcal = met * 3.5 * weight / 200 * (seconds / 60);
+
+    caloriesEl.textContent = `${Math.round(kcal)} kcal`;
+  }
+
+  function startTimer() {
+    if (timerStartedAt) return;
+    timerStartedAt = Date.now();
+    timerStartBtn.disabled = true;
+    timerPauseBtn.disabled = false;
+    timerInterval = setInterval(updateStats, 500);
+  }
+
+  function pauseTimer() {
+    if (!timerStartedAt) return;
+    elapsedMs += Date.now() - timerStartedAt;
+    timerStartedAt = null;
+    clearInterval(timerInterval);
+    timerInterval = null;
+    timerStartBtn.disabled = false;
+    timerPauseBtn.disabled = true;
+    updateStats();
+  }
+
+  function resetTimer() {
+    pauseTimer();
+    elapsedMs = 0;
+    updateStats();
+  }
+
+  function getAngle(a, b, c) {
+    const v1 = { x: a.x - b.x, y: a.y - b.y };
+    const v2 = { x: c.x - b.x, y: c.y - b.y };
+    const dot = v1.x * v2.x + v1.y * v2.y;
+    const magnitude = Math.hypot(v1.x, v1.y) * Math.hypot(v2.x, v2.y);
+    if (!magnitude) return null;
+
+    const cosine = Math.max(-1, Math.min(1, dot / magnitude));
+    return Math.acos(cosine) * 180 / Math.PI;
+  }
+
+  function detectRep(landmarks) {
+    const item = selectedExercise();
+    if (!item?.mode) return;
+
+    const config = modes[item.mode];
+    let bestAngle = null;
+    let bestVisibility = 0;
+
+    for (const side of ["l", "r"]) {
+      const points = config.joints.map(joint => {
+        const key = side + joint[0].toUpperCase() + joint.slice(1);
+        return landmarks[landmarkIndex[key]];
+      });
+
+      if (points.some(point => !point || (point.visibility ?? 0) < 0.45)) continue;
+
+      const visibility = points.reduce(
+        (sum, point) => sum + (point.visibility ?? 0), 0
+      );
+
+      if (visibility > bestVisibility) {
+        bestVisibility = visibility;
+        bestAngle = getAngle(points[0], points[1], points[2]);
+      }
+    }
+
+    if (bestAngle === null) {
+      statusEl.textContent = "กล้องยังมองไม่เห็นข้อต่อชัด ลองปรับมุมกล้อง";
+      return;
+    }
+
+    angleEl.textContent = `มุม${config.label}: ${Math.round(bestAngle)}°`;
+
+    if (bestAngle <= config.low) {
+      phase = "low";
+      statusEl.textContent = "ทำช่วงกลับของท่าให้ครบ";
+    } else if (bestAngle >= config.high && phase === "low") {
+      count += 1;
+      countEl.textContent = String(count);
+      phase = "high";
+      statusEl.textContent = "นับแล้ว ทำครั้งต่อไปได้เลย";
+    }
+  }
+
+  async function startCamera() {
+    try {
+      cameraStartBtn.disabled = true;
+      statusEl.textContent = "กำลังเตรียมกล้องและระบบตรวจจับ…";
+
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error("ต้องเปิดเว็บผ่าน HTTPS หรือ localhost");
+      }
+
+      if (!landmarker) {
+        const vision = await FilesetResolver.forVisionTasks(
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+        );
+
+        landmarker = await PoseLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath:
+              "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+            delegate: "CPU"
+          },
+          runningMode: "VIDEO",
+          numPoses: 1
+        });
+      }
+
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "user" },
+        audio: false
+      });
+
+      video.srcObject = stream;
+      await video.play();
+
+      cameraRunning = true;
+      cameraStopBtn.disabled = false;
+      statusEl.textContent = selectedExercise()?.mode
+        ? "กล้องพร้อมแล้ว เริ่มทำท่าได้เลย"
+        : "กล้องเปิดแล้ว ท่านี้ให้นับด้วยปุ่ม +/−";
+      requestAnimationFrame(cameraLoop);
+    } catch (error) {
+      console.error(error);
+      statusEl.textContent =
+        "เปิดกล้องไม่ได้ ตรวจสิทธิ์กล้องและลองเปิดเว็บผ่าน HTTPS หรือ localhost";
+      cameraStartBtn.disabled = false;
+    }
+  }
+
+  function cameraLoop() {
+    if (!cameraRunning) return;
+
+    if (video.readyState >= 2 && landmarker && selectedExercise()?.mode) {
+      const result = landmarker.detectForVideo(video, performance.now());
+      const landmarks = result.landmarks?.[0];
+      if (landmarks) detectRep(landmarks);
+    }
+
+    requestAnimationFrame(cameraLoop);
+  }
+
+  function stopCamera() {
+    cameraRunning = false;
+    if (stream) stream.getTracks().forEach(track => track.stop());
+    stream = null;
+    video.srcObject = null;
+    cameraStartBtn.disabled = false;
+    cameraStopBtn.disabled = true;
+    statusEl.textContent = "ปิดกล้องแล้ว";
+  }
+
+  groupEl.addEventListener("change", () => {
+    fillExercises();
+    resetTimer();
+  });
+
+  exerciseEl.addEventListener("change", () => {
+    resetCount();
+    resetTimer();
+    updateTarget();
+  });
+
+  weightEl.addEventListener("input", updateStats);
+
+  document.querySelector("#plus").addEventListener("click", () => {
+    count += 1;
+    countEl.textContent = String(count);
+  });
+
+  document.querySelector("#minus").addEventListener("click", () => {
+    count = Math.max(0, count - 1);
+    countEl.textContent = String(count);
+  });
+
+  document.querySelector("#countReset").addEventListener("click", resetCount);
+  document.querySelector("#timerStart").addEventListener("click", startTimer);
+  document.querySelector("#timerPause").addEventListener("click", pauseTimer);
+  document.querySelector("#timerReset").addEventListener("click", resetTimer);
+  cameraStartBtn.addEventListener("click", startCamera);
+  cameraStopBtn.addEventListener("click", stopCamera);
+
+  fillExercises();
+  updateStats();
+</script>
+</body>
+</html>
