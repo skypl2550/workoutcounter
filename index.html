@@ -33,6 +33,8 @@
       margin-bottom: 16px;
     }
 
+    button, input { font: inherit; }
+
     .equipment button {
       min-height: 68px;
       padding: 12px;
@@ -40,7 +42,6 @@
       border-radius: 12px;
       color: #26334b;
       background: #fff;
-      font: inherit;
       font-weight: 700;
       cursor: pointer;
     }
@@ -60,10 +61,7 @@
       margin-bottom: 14px;
     }
 
-    .weight-row label {
-      color: #596579;
-      font-weight: 700;
-    }
+    .weight-row label { color: #596579; font-weight: 700; }
 
     .weight-row input {
       width: 100px;
@@ -71,22 +69,20 @@
       padding: 8px 10px;
       border: 1px solid #d5dce8;
       border-radius: 9px;
-      font: inherit;
     }
 
     .controls button {
       min-height: 44px;
-      padding: 10px 16px;
+      padding: 10px 14px;
       border: 0;
       border-radius: 10px;
       color: white;
       background: #2457e6;
-      font: inherit;
       font-weight: 700;
       cursor: pointer;
     }
 
-    .controls button.secondary { background: #586579; }
+    .controls .secondary { background: #586579; }
     .controls button:disabled { opacity: .55; cursor: not-allowed; }
     #status { flex: 1 1 230px; color: #596579; }
 
@@ -125,7 +121,7 @@
     .label { color: #68758a; font-size: .88rem; }
     .value {
       margin-top: 4px;
-      font-size: 1.2rem;
+      font-size: 1.15rem;
       font-weight: 800;
       overflow-wrap: anywhere;
     }
@@ -138,8 +134,7 @@
     }
 
     @media (max-width: 700px) {
-      .equipment { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .equipment, .results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
   </style>
 </head>
@@ -150,7 +145,7 @@
   <p class="intro">เลือกอุปกรณ์ ระบบจะประเมินการเคลื่อนไหวจากกล้องและช่วยนับให้อัตโนมัติ</p>
 
   <section class="panel">
-    <div class="equipment" id="equipmentChoices" aria-label="เลือกอุปกรณ์">
+    <div class="equipment" aria-label="เลือกอุปกรณ์">
       <button type="button" data-equipment="dumbbell" aria-pressed="true">ดัมเบล</button>
       <button type="button" data-equipment="situp">อุปกรณ์ซิทอัพ / ยึดเท้า</button>
       <button type="button" data-equipment="mat">เสื่อออกกำลังกาย</button>
@@ -166,7 +161,8 @@
     <div class="controls">
       <button id="startButton" type="button">เริ่มกล้อง</button>
       <button id="stopButton" class="secondary" type="button" disabled>หยุดกล้อง</button>
-      <button id="resetButton" class="secondary" type="button">รีเซ็ต</button>
+      <button id="resetCountButton" class="secondary" type="button">รีเซ็ตจำนวนครั้ง</button>
+      <button id="resetCaloriesButton" class="secondary" type="button">รีเซ็ตแคลอรี</button>
       <span id="status">เลือกอุปกรณ์ แล้วกด “เริ่มกล้อง”</span>
     </div>
 
@@ -195,7 +191,7 @@
     </div>
 
     <p class="note" id="note">
-      ระบบวิเคราะห์ตำแหน่งข้อต่อจากกล้อง ไม่ได้ยืนยันชนิดอุปกรณ์หรือจำแนกท่าได้ถูกต้องทุกครั้ง
+      ระบบวิเคราะห์ตำแหน่งข้อต่อจากกล้อง อาจระบุท่าคลาดเคลื่อนได้
       แคลอรีเป็นค่าประมาณ ไม่ใช่การวัดจากชีพจร
     </p>
   </section>
@@ -214,7 +210,9 @@
 
   const startButton = document.getElementById("startButton");
   const stopButton = document.getElementById("stopButton");
-  const resetButton = document.getElementById("resetButton");
+  const resetCountButton = document.getElementById("resetCountButton");
+  const resetCaloriesButton = document.getElementById("resetCaloriesButton");
+
   const statusEl = document.getElementById("status");
   const exerciseNameEl = document.getElementById("exerciseName");
   const countEl = document.getElementById("count");
@@ -235,15 +233,12 @@
   let lastRepAt = 0;
   let stages = {};
   let plankStartedAt = null;
-  let plankSeconds = 0;
   let mountainState = { left: false, right: false };
-  let ropeState = { left: 0, right: 0 };
+  let ropeStage = 0;
 
-  let activeSeconds = 0;
+  let calories = 0;
   let lastPoseTime = 0;
-  let lastCalorieUpdate = 0;
 
-  // ค่าประมาณ MET ตามกิจกรรม/อุปกรณ์ ไม่ใช่ค่าที่วัดจากร่างกายจริง
   const metByEquipment = {
     dumbbell: 4.5,
     situp: 4.0,
@@ -254,11 +249,11 @@
   const equipmentInfo = {
     dumbbell: {
       title: "ดัมเบล",
-      note: "ระบบจะพยายามระบุท่ากลุ่มดัมเบล เช่น เคิร์ล เพรส ยกแขน โรว์ สควอต และลันจ์ การแยกท่าบางแบบอาจคลาดเคลื่อน"
+      note: "ระบบจะพยายามแยกท่ากลุ่มดัมเบล เช่น เคิร์ล เพรส ยกแขน โรว์ สควอต และลันจ์ การแยกท่าบางแบบอาจคลาดเคลื่อน"
     },
     situp: {
       title: "อุปกรณ์ซิทอัพ / ยึดเท้า",
-      note: "ระบบจะประเมินการลุกและเอนตัวเป็นซิทอัพ ควรวางกล้องด้านข้างและยึดอุปกรณ์ให้มั่นคง"
+      note: "ระบบจะประเมินการลุกและเอนตัวเป็นซิทอัพ ควรวางกล้องด้านข้างและติดตั้งที่ยึดเท้าให้มั่นคง"
     },
     mat: {
       title: "เสื่อออกกำลังกาย",
@@ -266,7 +261,7 @@
     },
     rope: {
       title: "แบตเทิลโรปไร้สาย",
-      note: "ระบบประมาณรอบแกว่งจากการขึ้นลงของข้อมือ ไม่ได้ตรวจจับเชือกจริง และอาจนับคลาดเคลื่อน"
+      note: "ระบบประมาณรอบแกว่งจากการขึ้นลงของข้อมือ ไม่ได้ตรวจจับเชือกจริง จึงอาจนับคลาดเคลื่อน"
     }
   };
 
@@ -280,22 +275,20 @@
     ["right_hip", "right_knee"], ["right_knee", "right_ankle"]
   ];
 
-  function resetSession() {
+  function resetCount() {
     count = 0;
     lastRepAt = 0;
     stages = {};
     plankStartedAt = null;
-    plankSeconds = 0;
     mountainState = { left: false, right: false };
-    ropeState = { left: 0, right: 0 };
-    activeSeconds = 0;
-    lastPoseTime = 0;
-    lastCalorieUpdate = 0;
+    ropeStage = 0;
 
     countEl.textContent = "0";
     countLabelEl.textContent = "จำนวนครั้ง";
-    caloriesEl.textContent = "0.0";
-    exerciseNameEl.textContent = running ? "กำลังวิเคราะห์" : "รอเริ่มใช้งาน";
+  }
+
+  function updateCaloriesDisplay() {
+    caloriesEl.textContent = calories.toFixed(1);
   }
 
   function setEquipment(value) {
@@ -308,24 +301,22 @@
       );
     });
 
+    resetCount();
     noteEl.textContent = equipmentInfo[value].note;
-    resetSession();
-
     guidanceEl.textContent = equipmentInfo[value].title;
+    exerciseNameEl.textContent = running ? "กำลังวิเคราะห์" : "รอเริ่มใช้งาน";
     statusEl.textContent = running
       ? "เปลี่ยนอุปกรณ์แล้ว — ขยับเพื่อให้ระบบวิเคราะห์ใหม่"
       : "พร้อมเริ่ม — กด “เริ่มกล้อง”";
   }
 
   equipmentButtons.forEach(button => {
-    button.addEventListener("click", () => {
-      setEquipment(button.dataset.equipment);
-    });
+    button.addEventListener("click", () => setEquipment(button.dataset.equipment));
   });
 
   function getPoint(pose, name) {
-    const point = pose.keypoints.find(item => item.name === name);
-    return point && point.score > 0.35 ? point : null;
+    const p = pose.keypoints.find(item => item.name === name);
+    return p && p.score > 0.35 ? p : null;
   }
 
   function angleAt(a, b, c) {
@@ -360,16 +351,16 @@
   }
 
   function sideAngles(pose, joint) {
-    return ["left", "right"].map(side => ({
-      side,
-      value: angleForSide(pose, side, joint)
-    })).filter(item => item.value !== null);
+    return ["left", "right"]
+      .map(side => ({ side, value: angleForSide(pose, side, joint) }))
+      .filter(item => item.value !== null);
   }
 
   function meanAngle(pose, joint) {
     const values = sideAngles(pose, joint).map(item => item.value);
-    if (!values.length) return null;
-    return values.reduce((sum, value) => sum + value, 0) / values.length;
+    return values.length
+      ? values.reduce((sum, value) => sum + value, 0) / values.length
+      : null;
   }
 
   function minimumAngle(pose, joint) {
@@ -420,21 +411,6 @@
     }
   }
 
-  function updateCalories() {
-    const weight = Number(bodyWeightInput.value);
-
-    if (!Number.isFinite(weight) || weight < 20 || weight > 300) {
-      caloriesEl.textContent = "—";
-      return;
-    }
-
-    const met = metByEquipment[selectedEquipment] || 4;
-    const kcal = met * 3.5 * weight / 200 * (activeSeconds / 60);
-    caloriesEl.textContent = kcal.toFixed(1);
-  }
-
-  bodyWeightInput.addEventListener("input", updateCalories);
-
   function addRep(label) {
     const now = Date.now();
     if (now - lastRepAt < 650) return;
@@ -449,7 +425,6 @@
   // นับเมื่อค่าผ่านจุดต่ำ แล้วกลับผ่านจุดสูง
   function repCycle(key, value, low, high, label) {
     if (value === null) return false;
-
     if (!stages[key]) stages[key] = "ready";
 
     if (value <= low) {
@@ -466,14 +441,32 @@
     return false;
   }
 
+  // ใช้กับการยกแขน: มืออยู่ต่ำก่อน แล้วขึ้นสูงจึงนับ
+  function reverseRepCycle(key, value, lowPosition, highPosition, label) {
+    if (value === null) return false;
+    if (!stages[key]) stages[key] = "ready";
+
+    if (value >= lowPosition) {
+      stages[key] = "low";
+      return false;
+    }
+
+    if (value <= highPosition && stages[key] === "low") {
+      stages[key] = "ready";
+      addRep(label);
+      return true;
+    }
+
+    return false;
+  }
+
   function trackDumbbell(pose) {
     const knee = minimumAngle(pose, "knee");
     const elbow = minimumAngle(pose, "elbow");
     const hip = meanAngle(pose, "hip");
     const arm = armHeight(pose);
 
-    // สควอตหรือลันจ์ ถือว่าเป็นการประเมินโดยประมาณ
-    if (knee !== null) {
+    if (knee !== null && knee < 110) {
       const knees = sideAngles(pose, "knee");
       const asymmetry = knees.length === 2
         ? Math.abs(knees[0].value - knees[1].value)
@@ -485,12 +478,11 @@
       if (repCycle("db-leg", knee, 108, 153, label)) return;
     }
 
-    // เพรสเหนือศีรษะ: มือสูงกว่าไหล่ แล้วกลับลง
-    if (arm !== null && arm < -0.04) {
-      if (repCycle("db-press", arm, -0.08, 0.08, "ดัมเบลเพรส (ประมาณ)")) return;
+    if (arm !== null &&
+        reverseRepCycle("db-press", arm, 0.08, -0.04, "ดัมเบลเพรส (ประมาณ)")) {
+      return;
     }
 
-    // โรว์หรือเคิร์ลจากการงอและเหยียดข้อศอก
     if (elbow !== null) {
       const leaningForward = hip !== null && hip < 145;
       const label = leaningForward
@@ -500,8 +492,8 @@
       if (repCycle("db-elbow", elbow, 78, 142, label)) return;
     }
 
-    // ยกแขนด้านหน้า/ด้านข้างแยกจากภาพมุมเดียวได้ยาก
-    if (arm !== null && repCycle("db-raise", arm, 0.02, 0.14, "ยกดัมเบลระดับไหล่ (ประมาณ)")) {
+    if (arm !== null &&
+        reverseRepCycle("db-raise", arm, 0.14, 0.03, "ยกดัมเบลระดับไหล่ (ประมาณ)")) {
       return;
     }
 
@@ -553,13 +545,13 @@
 
   function trackMat(pose) {
     const shoulder = getPoint(pose, "left_shoulder") || getPoint(pose, "right_shoulder");
-    const hipPoint = getPoint(pose, "left_hip") || getPoint(pose, "right_hip");
+    const hip = getPoint(pose, "left_hip") || getPoint(pose, "right_hip");
     const ankle = getPoint(pose, "left_ankle") || getPoint(pose, "right_ankle");
-    const elbow = meanAngle(pose, "elbow");
+
+    const elbowAngle = meanAngle(pose, "elbow");
     const hipAngle = meanAngle(pose, "hip");
     const bodyAngle = meanAngle(pose, "body");
 
-    // ประเมินการยกเข่าจากตำแหน่งเทียบกับสะโพก
     const leftHip = getPoint(pose, "left_hip");
     const leftKnee = getPoint(pose, "left_knee");
     const rightHip = getPoint(pose, "right_hip");
@@ -574,19 +566,16 @@
       return;
     }
 
-    // ตรวจว่าลำตัวอยู่แนวเกือบขนานพื้น เพื่อไม่ให้ยืนตรงถูกนับเป็นแพลงก์
-    const horizontalBody = shoulder && hipPoint && ankle &&
-      Math.abs(shoulder.y - hipPoint.y) / canvas.height < 0.16 &&
-      Math.abs(ankle.y - hipPoint.y) / canvas.height < 0.24;
+    const horizontalBody = shoulder && hip && ankle &&
+      Math.abs(shoulder.y - hip.y) / canvas.height < 0.16 &&
+      Math.abs(ankle.y - hip.y) / canvas.height < 0.24;
 
-    // แพลงก์: ลำตัวค่อนข้างตรงและอยู่แนวนอน
     if (horizontalBody && bodyAngle !== null && bodyAngle > 145 &&
-        (elbow === null || elbow > 135)) {
+        (elbowAngle === null || elbowAngle > 135)) {
       if (plankStartedAt === null) plankStartedAt = Date.now();
 
       countLabelEl.textContent = "เวลาค้าง (วินาที)";
-      plankSeconds = Math.floor((Date.now() - plankStartedAt) / 1000);
-      countEl.textContent = String(plankSeconds);
+      countEl.textContent = String(Math.floor((Date.now() - plankStartedAt) / 1000));
       exerciseNameEl.textContent = "แพลงก์ (ประมาณ)";
       guidanceEl.textContent = "รักษาแนวลำตัว";
       return;
@@ -595,13 +584,11 @@
     plankStartedAt = null;
     countLabelEl.textContent = "จำนวนครั้ง";
 
-    // วิดพื้น: ลำตัวอยู่แนวนอนและมีการงอ-เหยียดข้อศอก
-    if (horizontalBody && elbow !== null &&
-        repCycle("mat-pushup", elbow, 100, 150, "วิดพื้น (ประมาณ)")) {
+    if (horizontalBody && elbowAngle !== null &&
+        repCycle("mat-pushup", elbowAngle, 100, 150, "วิดพื้น (ประมาณ)")) {
       return;
     }
 
-    // กลูตบริดจ์: ประเมินการยกและลดสะโพกจากมุมสะโพก
     if (hipAngle !== null) {
       const invertedHip = 180 - hipAngle;
       if (repCycle("mat-bridge", invertedHip, 8, 28, "กลูตบริดจ์ (ประมาณ)")) {
@@ -631,13 +618,13 @@
     const wristY = wrists.reduce((sum, p) => sum + p.y, 0) / wrists.length;
     const relativeY = (wristY - shoulderY) / canvas.height;
 
-    // ลง → ขึ้น → ลง = หนึ่งรอบแกว่งโดยประมาณ
-    if (relativeY > 0.10 && ropeState.left === 0) {
-      ropeState.left = 1;
-    } else if (relativeY < -0.02 && ropeState.left === 1) {
-      ropeState.left = 2;
-    } else if (relativeY > 0.10 && ropeState.left === 2) {
-      ropeState.left = 1;
+    // มืออยู่ล่าง → ยกขึ้น → ลงอีกครั้ง = หนึ่งรอบโดยประมาณ
+    if (relativeY > 0.10 && ropeStage === 0) {
+      ropeStage = 1;
+    } else if (relativeY < -0.02 && ropeStage === 1) {
+      ropeStage = 2;
+    } else if (relativeY > 0.10 && ropeStage === 2) {
+      ropeStage = 1;
       addRep("แบตเทิลโรป — รอบแกว่ง (ประมาณ)");
     }
 
@@ -646,18 +633,19 @@
     guidanceEl.textContent = "แกว่งแขนให้ข้อมือเห็นชัด";
   }
 
-  function updateActiveTime() {
-    const now = Date.now();
-
-    // คิดเวลาเฉพาะช่วงที่ตรวจพบร่างกายต่อเนื่อง
-    if (lastPoseTime && now - lastPoseTime < 1800) {
-      const delta = Math.min((now - lastCalorieUpdate) / 1000, 1);
-      if (delta > 0) activeSeconds += delta;
+  function addEstimatedCalories(deltaSeconds) {
+    const weight = Number(bodyWeightInput.value);
+    if (!Number.isFinite(weight) || weight < 20 || weight > 300) {
+      caloriesEl.textContent = "—";
+      return;
     }
 
-    lastCalorieUpdate = now;
-    updateCalories();
+    const met = metByEquipment[selectedEquipment] || 4;
+    calories += met * 3.5 * weight / 200 * (deltaSeconds / 60);
+    updateCaloriesDisplay();
   }
+
+  bodyWeightInput.addEventListener("input", updateCaloriesDisplay);
 
   async function trackFrame() {
     if (!running || !detector || video.readyState < 2) {
@@ -673,22 +661,29 @@
 
       if (!running) return;
 
+      const now = Date.now();
+
       if (!poses.length) {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         statusEl.textContent = "ยังไม่พบร่างกาย — ขยับให้เข้ากรอบกล้อง";
+        lastPoseTime = 0;
       } else {
         const pose = poses[0];
         drawPose(pose);
-        lastPoseTime = Date.now();
         statusEl.textContent = `กำลังติดตาม — ${equipmentInfo[selectedEquipment].title}`;
+
+        // ประเมินแคลอรีเฉพาะช่วงที่พบร่างกายต่อเนื่อง
+        if (lastPoseTime && now - lastPoseTime < 1500) {
+          const deltaSeconds = Math.min((now - lastPoseTime) / 1000, 0.25);
+          addEstimatedCalories(deltaSeconds);
+        }
+        lastPoseTime = now;
 
         if (selectedEquipment === "dumbbell") trackDumbbell(pose);
         if (selectedEquipment === "situp") trackSitup(pose);
         if (selectedEquipment === "mat") trackMat(pose);
         if (selectedEquipment === "rope") trackBattleRope(pose);
       }
-
-      updateActiveTime();
     } catch (error) {
       console.error(error);
       statusEl.textContent = "ตรวจจับไม่สำเร็จ ลองหยุดแล้วเริ่มกล้องใหม่";
@@ -701,7 +696,6 @@
     try {
       startButton.disabled = true;
       statusEl.textContent = "กำลังเปิดกล้องและโหลดโมเดล...";
-      resetSession();
 
       stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: "user" },
@@ -725,15 +719,15 @@
       );
 
       running = true;
+      lastPoseTime = 0;
       stopButton.disabled = false;
       statusEl.textContent = "กล้องพร้อม — เริ่มออกกำลังกายได้";
-      lastCalorieUpdate = Date.now();
       trackFrame();
     } catch (error) {
       console.error(error);
       statusEl.textContent = "เปิดกล้องหรือโหลดโมเดลไม่สำเร็จ";
-
       startButton.disabled = false;
+
       if (stream) {
         stream.getTracks().forEach(track => track.stop());
         stream = null;
@@ -750,6 +744,7 @@
     video.srcObject = null;
     stream = null;
     detector = null;
+    lastPoseTime = 0;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     startButton.disabled = false;
@@ -759,14 +754,16 @@
     guidanceEl.textContent = "กดเริ่มกล้องเพื่อเริ่มใหม่";
   });
 
-  resetButton.addEventListener("click", () => {
-    resetSession();
-    statusEl.textContent = running
-      ? "รีเซ็ตแล้ว — เริ่มนับใหม่"
-      : "รีเซ็ตแล้ว — กดเริ่มกล้องเพื่อใช้งาน";
+  resetCountButton.addEventListener("click", () => {
+    resetCount();
+    statusEl.textContent = "รีเซ็ตจำนวนครั้งแล้ว — แคลอรียังคงเดิม";
   });
 
-  bodyWeightInput.addEventListener("input", updateCalories);
+  resetCaloriesButton.addEventListener("click", () => {
+    calories = 0;
+    updateCaloriesDisplay();
+    statusEl.textContent = "รีเซ็ตแคลอรีแล้ว — จำนวนครั้งยังคงเดิม";
+  });
 
   setEquipment("dumbbell");
 })();
